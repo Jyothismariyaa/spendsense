@@ -35,6 +35,7 @@ model Transaction {
   paymentMethod String?
   date          DateTime @default(now())
   source        String?  // e.g., "manual", "screenshot", "whatsapp"
+  splitGroup    SplitGroup? // Link to a split if this transaction was split
   createdAt     DateTime @default(now())
 }
 
@@ -57,12 +58,14 @@ model ReceiptItem {
 }
 
 model SplitGroup {
-  id        String        @id @default(uuid())
-  title     String
-  createdBy String
-  user      User          @relation(fields: [createdBy], references: [id])
-  members   SplitMember[]
-  createdAt DateTime      @default(now())
+  id            String        @id @default(uuid())
+  title         String
+  createdBy     String
+  user          User          @relation(fields: [createdBy], references: [id])
+  transactionId String?       @unique
+  transaction   Transaction?  @relation(fields: [transactionId], references: [id])
+  members       SplitMember[]
+  createdAt     DateTime      @default(now())
 }
 
 model SplitMember {
