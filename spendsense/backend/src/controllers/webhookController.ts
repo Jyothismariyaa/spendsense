@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import prisma from "../config/db";
 import { parseTransactionText } from "../ai/openai";
+import { broadcastEvent } from "./eventController";
 
 // @desc    Receive Twilio WhatsApp Webhook
 // @route   POST /api/webhooks/twilio
@@ -37,7 +38,16 @@ export const twilioWebhook = async (req: Request, res: Response) => {
     let parsedAmount = null;
     let parsedMerchant = "WhatsApp";
     let parsedCategory = "Others";
+    let parsedType = "expense";
     
+    const textLower = Body.toLowerCase();
+
+    // Type detection (Income vs Expense)
+    if (textLower.includes("freelance") || textLower.includes("salary") || textLower.includes("credited") || textLower.includes("received") || textLower.includes("earned") || textLower.includes("income")) {
+      parsedType = "income";
+    }
+
+    // Amount extraction
     const amountRegex = /(?:rs\.?|inr|₹|\$)\s*(\d+(?:,\d+)*(?:\.\d+)?)|(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rs|inr|rupees|dollars)/i;
     const amountMatch = Body.match(amountRegex);
     
@@ -49,21 +59,33 @@ export const twilioWebhook = async (req: Request, res: Response) => {
       if (fallbackMatch) parsedAmount = fallbackMatch[1];
     }
 
+    // Merchant extraction ("at Starbucks", "on MakeMyTrip")
+    const merchantRegex = /(?:at|on|from)\s+([a-zA-Z0-9_-]+)/i;
+    const merchantMatch = Body.match(merchantRegex);
+    if (merchantMatch && merchantMatch[1]) {
+      const parsedWord = merchantMatch[1].toLowerCase();
+      if (!["the", "my", "a", "an", "dinner", "lunch", "breakfast"].includes(parsedWord)) {
+        // Capitalize first letter of merchant
+        parsedMerchant = parsedWord.charAt(0).toUpperCase() + parsedWord.slice(1);
+      }
+    }
+
     // Crude keyword categorization
-    const textLower = Body.toLowerCase();
-    if (textLower.includes("food") || textLower.includes("dinner") || textLower.includes("lunch") || textLower.includes("zomato") || textLower.includes("swiggy")) {
+    if (textLower.includes("food") || textLower.includes("dinner") || textLower.includes("lunch") || textLower.includes("zomato") || textLower.includes("swiggy") || textLower.includes("tea") || textLower.includes("coffee") || textLower.includes("starbucks") || textLower.includes("restaurant") || textLower.includes("burger")) {
       parsedCategory = "Food/Dining";
-    } else if (textLower.includes("uber") || textLower.includes("ola") || textLower.includes("train") || textLower.includes("flight")) {
+    } else if (textLower.includes("uber") || textLower.includes("ola") || textLower.includes("train") || textLower.includes("flight") || textLower.includes("petrol") || textLower.includes("fuel") || textLower.includes("makemytrip") || textLower.includes("bus")) {
       parsedCategory = "Transport";
-    } else if (textLower.includes("grocery") || textLower.includes("blinkit") || textLower.includes("milk")) {
+    } else if (textLower.includes("grocery") || textLower.includes("blinkit") || textLower.includes("milk") || textLower.includes("supermarket") || textLower.includes("vegetables")) {
       parsedCategory = "Groceries";
+    } else if (textLower.includes("movie") || textLower.includes("netflix") || textLower.includes("spotify") || textLower.includes("cinema") || textLower.includes("entertainment")) {
+      parsedCategory = "Entertainment";
     }
 
     let aiData: any = {
       amount: parsedAmount,
       merchant: parsedMerchant,
       category: parsedCategory,
-      type: "expense"
+      type: parsedType
     };
 
     // 2. Fallback to OpenAI if local parser failed to find an amount
@@ -79,7 +101,7 @@ export const twilioWebhook = async (req: Request, res: Response) => {
     }
 
     // 3. Save to database
-    await prisma.transaction.create({
+    const newTx = await prisma.transaction.create({
       data: {
         userId: user.id,
         merchant: aiData.merchant || "WhatsApp",
@@ -92,7 +114,10 @@ export const twilioWebhook = async (req: Request, res: Response) => {
       },
     });
 
-    // 4. Respond with TwiML
+    // 4. broadcast real-time event to clients
+    broadcastEvent("new_transaction", newTx);
+
+    // 5. Respond with TwiML
     const twiml = `
       <Response>
         <Message>✅ Logged ${aiData.type} of ₹${aiData.amount} for ${aiData.merchant} (${aiData.category}).</Message>

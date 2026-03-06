@@ -9,6 +9,7 @@ import uploadRoutes from "./routes/uploadRoutes";
 import insightRoutes from "./routes/insightRoutes";
 import splitRoutes from "./routes/splitRoutes";
 import webhookRoutes from "./routes/webhookRoutes";
+import eventRoutes from "./routes/eventRoutes";
 import { errorHandler } from "./middleware/error";
 
 dotenv.config();
@@ -33,6 +34,7 @@ app.use("/api/upload", uploadRoutes);
 app.use("/api/insights", insightRoutes);
 app.use("/api/splits", splitRoutes);
 app.use("/api/webhooks", webhookRoutes);
+app.use("/api/events", eventRoutes);
 
 app.get("/", (req, res) => {
   res.json({ message: "SpendSense API is running!" });
