@@ -1,0 +1,84 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql" // Using postgresql as per requirements
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(uuid())
+  name         String
+  email        String        @unique
+  password     String
+  phone        String?
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+  receipts     Receipt[]
+  splitGroups  SplitGroup[]
+  insights     Insight[]
+}
+
+model Transaction {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  merchant      String?
+  description   String?
+  category      String
+  amount        Float
+  type          String   @default("expense") // "expense" or "income"
+  paymentMethod String?
+  date          DateTime @default(now())
+  source        String?  // e.g., "manual", "screenshot", "whatsapp"
+  createdAt     DateTime @default(now())
+}
+
+model Receipt {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  imageUrl  String?
+  total     Float?
+  createdAt DateTime      @default(now())
+  items     ReceiptItem[]
+}
+
+model ReceiptItem {
+  id        String  @id @default(uuid())
+  receiptId String
+  receipt   Receipt @relation(fields: [receiptId], references: [id])
+  itemName  String
+  price     Float
+}
+
+model SplitGroup {
+  id        String        @id @default(uuid())
+  title     String
+  createdBy String
+  user      User          @relation(fields: [createdBy], references: [id])
+  members   SplitMember[]
+  createdAt DateTime      @default(now())
+}
+
+model SplitMember {
+  id        String     @id @default(uuid())
+  groupId   String
+  group     SplitGroup @relation(fields: [groupId], references: [id])
+  userName  String
+  phone     String?
+  amountDue Float      @default(0)
+}
+
+model Insight {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String   // e.g., "personality", "weekly_report", "suggestion"
+  content   String
+  createdAt DateTime @default(now())
+}

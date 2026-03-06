@@ -1,0 +1,33 @@
+import { OpenAI } from "openai";
+
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY,
+});
+
+export const parseTransactionText = async (text: string) => {
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-3.5-turbo",
+      messages: [
+        {
+          role: "system",
+          content: `You are an AI that extracts transaction details from text.
+          Extract: merchant, amount (as a number), category (one of: Food, Transport, Shopping, Entertainment, Subscriptions, Bills, Others).
+          If it's an expense, type should be 'expense'. If it's income, 'income'.
+          Return ONLY a valid JSON object with keys: merchant, amount, category, type.`
+        },
+        { 
+          role: "user", 
+          content: text 
+        }
+      ],
+      temperature: 0,
+    });
+
+    const resultText = response.choices[0].message?.content || "{}";
+    return JSON.parse(resultText);
+  } catch (error) {
+    console.error("OpenAI parse error:", error);
+    throw new Error("Failed to parse transaction via AI");
+  }
+};
