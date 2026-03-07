@@ -62,11 +62,8 @@ export const twilioWebhook = async (req: Request, res: Response) => {
       const actionMatch = textLower.match(/(?:debited|credited|spent|sent|paid|received)(?:\s+by|\s+for|\s+an amount of)?\s*(?:rs\.?|inr|₹|\$)?\s*(\d+(?:,\d+)*(?:\.\d+)?)/i);
       if (actionMatch) {
          parsedAmount = actionMatch[1];
-      } else {
-        // Ultimate fallback: Just grab the first number that looks like currency
-        const fallbackMatch = Body.match(/\b(\d+(?:,\d+)*(?:\.\d{1,2})?)\b/);
-        if (fallbackMatch) parsedAmount = fallbackMatch[1];
       }
+      // Removed the excessive fallback regex so non-transactional messages fall back to AI
     }
 
     // Clean comma from amount if present
@@ -103,13 +100,13 @@ export const twilioWebhook = async (req: Request, res: Response) => {
       type: parsedType
     };
 
-    // 2. Fallback to OpenAI if local parser failed to find an amount
+    // 2. Fallback to OpenAI if local parser failed to find an amount, OR to strictly validate conversational messages
     if (!parsedAmount) {
       console.log("Local Regex failed. Falling back to OpenAI Cost Parsing...");
       aiData = await parseTransactionText(Body);
       
-      if (!aiData.amount || !aiData.category) {
-        return res.status(200).send("<Response><Message>Could not understand the expense details. Please specify an amount.</Message></Response>");
+      if (aiData.isTransaction === false || !aiData.amount) {
+        return res.status(200).send("<Response><Message>I'm your SpendSense AI. Just tell me what you spent (e.g. 'Spent 500 on Food') to log it!</Message></Response>");
       }
     } else {
        console.log("Locally parsed successfully, saved AI costs:", aiData);

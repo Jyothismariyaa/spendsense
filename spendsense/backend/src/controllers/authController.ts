@@ -81,3 +81,27 @@ export const loginUser = async (req: Request, res: Response) => {
     res.status(500).json({ error: error.message });
   }
 };
+
+// @desc    Update user profile
+// @route   PUT /api/auth/profile
+// @access  Private
+export const updateProfile = async (req: AuthRequest, res: Response) => {
+  try {
+    const { profileType } = req.body;
+
+    const updatedUser = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { profileType },
+    });
+
+    res.json({
+      id: updatedUser.id,
+      name: updatedUser.name,
+      email: updatedUser.email,
+      profileType: updatedUser.profileType,
+      token: generateToken(updatedUser.id),
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};

@@ -13,8 +13,9 @@ export const parseTransactionText = async (text: string) => {
           role: "system",
           content: `You are an AI that extracts transaction details from text.
           Extract: merchant, amount (as a number), category (one of: Food, Transport, Shopping, Entertainment, Subscriptions, Bills, Others).
-          If it's an expense, type should be 'expense'. If it's income, 'income'.
-          Return ONLY a valid JSON object with keys: merchant, amount, category, type.`
+          If it's an expense, type should be "expense". If it's income, "income".
+          CRITICAL: If the text is just casual conversation (e.g. "My name is jyothis", "Time is 1000") or does NOT clearly describe a financial transaction, you MUST set "isTransaction" to false. Otherwise, set it to true.
+          Return ONLY a valid JSON object with keys: isTransaction (boolean), merchant, amount, category, type.`
         },
         { 
           role: "user", 
