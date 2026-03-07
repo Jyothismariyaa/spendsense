@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { AuthRequest } from "../middleware/auth";
 import bcrypt from "bcryptjs";
 import prisma from "../config/db";
 import { generateToken } from "../utils/jwt";
@@ -8,7 +9,7 @@ import { generateToken } from "../utils/jwt";
 // @access  Public
 export const registerUser = async (req: Request, res: Response) => {
   try {
-    const { name, email, password, phone } = req.body;
+    const { name, email, password, phone, profileType } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({ error: "Please add all required fields" });
@@ -31,6 +32,7 @@ export const registerUser = async (req: Request, res: Response) => {
         email,
         password: hashedPassword,
         phone,
+        profileType,
       },
     });
 
@@ -39,6 +41,7 @@ export const registerUser = async (req: Request, res: Response) => {
         id: user.id,
         name: user.name,
         email: user.email,
+        profileType: user.profileType,
         token: generateToken(user.id),
       });
     } else {
@@ -68,6 +71,7 @@ export const loginUser = async (req: Request, res: Response) => {
         id: user.id,
         name: user.name,
         email: user.email,
+        profileType: user.profileType,
         token: generateToken(user.id),
       });
     } else {

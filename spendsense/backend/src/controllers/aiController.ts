@@ -18,7 +18,10 @@ export const chatCopilot = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: "Missing prompt" });
     }
 
-    // Fetch the user's transactions for context
+    // Fetch the user's transactions and profile for context
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const profileContext = user?.profileType ? `The user is a ${user.profileType}. You MUST tailor your financial advice specifically to their demographic (e.g., mention student loans/dorm life if a student).` : "";
+
     const transactions = await prisma.transaction.findMany({
       where: { userId: req.user.id },
       orderBy: { date: "desc" },
@@ -30,6 +33,8 @@ export const chatCopilot = async (req: AuthRequest, res: Response) => {
     ).join("\n");
 
     const systemPrompt = `You are "SpendSense AI", a highly intelligent, Gen-Z financial copilot. Your job is to answer user queries about their money.
+${profileContext}
+
 Here are their 50 most recent transactions:
 ${txContext || "No transactions yet."}
 
@@ -58,6 +63,9 @@ If they ask for calculations (e.g., "how much on food"), calculate the sum from 
 // @access  Private
 export const roastUser = async (req: AuthRequest, res: Response) => {
   try {
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const profileContext = user?.profileType ? `The user is a ${user.profileType}. Their lifestyle matches this demographic. Incorporate this stereotype strictly into your roast.` : "";
+
     const transactions = await prisma.transaction.findMany({
       where: { userId: req.user.id },
       orderBy: { date: "desc" },
@@ -69,6 +77,8 @@ export const roastUser = async (req: AuthRequest, res: Response) => {
     ).join("\n");
 
     const systemPrompt = `You are a ruthless, sarcastic, and hilarious Gen-Z financial advisor. You roast people for their bad spending habits.
+${profileContext}
+
 Here are the user's most recent transactions:
 ${txContext || "They have no transactions. Roast them for being broke or not using the app."}
 

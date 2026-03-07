@@ -16,6 +16,7 @@ model User {
   email        String        @unique
   password     String
   phone        String?
+  profileType  String?       // e.g., "student", "professional", "freelancer", "adult"
   createdAt    DateTime      @default(now())
   transactions Transaction[]
   receipts     Receipt[]

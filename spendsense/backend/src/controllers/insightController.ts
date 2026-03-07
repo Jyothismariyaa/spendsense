@@ -12,6 +12,9 @@ const openai = new OpenAI({
 // @access  Private
 export const generateInsights = async (req: AuthRequest, res: Response) => {
   try {
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const profileContext = user?.profileType ? `The user falls into the '${user.profileType}' demographic. Tailor the specific "Money Personality" and behavioral patterns to this.` : "";
+
     const transactions = await prisma.transaction.findMany({
       where: { userId: req.user.id },
       orderBy: { date: "asc" },
@@ -54,6 +57,7 @@ export const generateInsights = async (req: AuthRequest, res: Response) => {
         {
           role: "system",
           content: `You are a fun, cynical Gen-Z financial advisor. Analyze the user's spending data.
+${profileContext}
 1. Assign them a hilarious "Money Personality" (e.g., Midnight Swiggy Warrior, Cafe Hopper, Subscription Zombie, Budget Ninja).
 2. Roast them in 1 short, punchy sentence. No pleasantries.
 3. Give a data-driven behavioral insight (e.g., "You spend 42% of your money on food"). Do the math yourself based on the totals provided.
@@ -119,6 +123,9 @@ export const generateGoalPlan = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: "Please provide goalName, targetAmount, and months." });
     }
 
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const profileContext = user?.profileType ? `The user is a ${user.profileType}. Suggest exactly what they should do based on that profile (e.g. cut subscriptions, limit campus food deliveries, get more freelance clients).` : "";
+
     const transactions = await prisma.transaction.findMany({
       where: { userId: req.user.id, type: "expense" },
       orderBy: { date: "desc" },
@@ -141,6 +148,7 @@ export const generateGoalPlan = async (req: AuthRequest, res: Response) => {
           role: "system",
           content: `You are a strict but helpful Gen-Z financial planner. 
           The user wants to save up for a specific goal.
+          ${profileContext}
           Based on their recent category spending, give them exactly 3 actionable, specific steps to reach their goal.
           Return ONLY valid JSON in this format: 
           { 
