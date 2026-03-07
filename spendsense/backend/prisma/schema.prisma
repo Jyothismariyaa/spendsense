@@ -21,6 +21,7 @@ model User {
   receipts     Receipt[]
   splitGroups  SplitGroup[]
   insights     Insight[]
+  squadMembers SquadMember[]
 }
 
 model Transaction {
@@ -84,4 +85,24 @@ model Insight {
   type      String   // e.g., "personality", "weekly_report", "suggestion"
   content   String
   createdAt DateTime @default(now())
+}
+
+model Squad {
+  id         String        @id @default(uuid())
+  name       String
+  inviteCode String        @unique
+  createdAt  DateTime      @default(now())
+  members    SquadMember[]
+}
+
+model SquadMember {
+  id        String   @id @default(uuid())
+  squadId   String
+  squad     Squad    @relation(fields: [squadId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  role      String   @default("member") // "owner" or "member"
+  joinedAt  DateTime @default(now())
+
+  @@unique([squadId, userId])
 }

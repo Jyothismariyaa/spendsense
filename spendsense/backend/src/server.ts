@@ -11,6 +11,7 @@ import splitRoutes from "./routes/splitRoutes";
 import webhookRoutes from "./routes/webhookRoutes";
 import eventRoutes from "./routes/eventRoutes";
 import aiRoutes from "./routes/aiRoutes";
+import squadRoutes from "./routes/squadRoutes";
 import { errorHandler } from "./middleware/error";
 
 dotenv.config();
@@ -37,6 +38,7 @@ app.use("/api/splits", splitRoutes);
 app.use("/api/webhooks", webhookRoutes);
 app.use("/api/events", eventRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/squads", squadRoutes);
 
 app.get("/", (req, res) => {
   res.json({ message: "SpendSense API is running!" });
