@@ -10,12 +10,13 @@ import insightRoutes from "./routes/insightRoutes";
 import splitRoutes from "./routes/splitRoutes";
 import webhookRoutes from "./routes/webhookRoutes";
 import eventRoutes from "./routes/eventRoutes";
+import aiRoutes from "./routes/aiRoutes";
 import { errorHandler } from "./middleware/error";
 
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = parseInt(process.env.PORT || '5000', 10);
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -35,6 +36,7 @@ app.use("/api/insights", insightRoutes);
 app.use("/api/splits", splitRoutes);
 app.use("/api/webhooks", webhookRoutes);
 app.use("/api/events", eventRoutes);
+app.use("/api/ai", aiRoutes);
 
 app.get("/", (req, res) => {
   res.json({ message: "SpendSense API is running!" });
@@ -42,6 +44,6 @@ app.get("/", (req, res) => {
 
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server is running on port ${PORT} (Bound to 0.0.0.0)`);
 });

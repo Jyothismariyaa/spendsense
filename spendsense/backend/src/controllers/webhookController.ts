@@ -10,23 +10,26 @@ export const twilioWebhook = async (req: Request, res: Response) => {
   try {
     const { Body, From } = req.body;
     
-    // In Twilio, `From` looks like "whatsapp:+1234567890"
+    // In Twilio, `From` could be "whatsapp:+1234567890" or just "+1234567890" for SMS
     if (!Body || !From) {
-      return res.status(400).send("Missing WhatsApp payload");
+      return res.status(400).send("Missing WhatsApp or SMS payload");
     }
+
+    const isWhatsApp = From.includes("whatsapp:");
+    const phone = From.replace("whatsapp:", "").trim();
 
     // Attempt to find the user by their phone number. 
     // In a hackathon demo, either hardcode a fallback user or ensure the DB user has the phone number populated.
     let user = await prisma.user.findFirst({
       where: {
         phone: {
-          contains: From.replace("whatsapp:", "").trim(),
+          contains: phone,
         }
       }
     });
 
     if (!user) {
-      console.log(`Unregistered phone: ${From}. Falling back to recent user for demo purposes.`);
+      console.log(`Unregistered phone: ${phone}. Falling back to recent user for demo purposes.`);
       // DEMO ONLY: fallback to the first created user
       user = await prisma.user.findFirst();
       if (!user) {
@@ -36,27 +39,39 @@ export const twilioWebhook = async (req: Request, res: Response) => {
 
     // 1. Attempt Local Parsing (Regex & Keywords) to save OpenAI API costs
     let parsedAmount = null;
-    let parsedMerchant = "WhatsApp";
+    let parsedMerchant = isWhatsApp ? "WhatsApp" : "SMS Log";
     let parsedCategory = "Others";
     let parsedType = "expense";
     
     const textLower = Body.toLowerCase();
 
     // Type detection (Income vs Expense)
-    if (textLower.includes("freelance") || textLower.includes("salary") || textLower.includes("credited") || textLower.includes("received") || textLower.includes("earned") || textLower.includes("income")) {
+    if (textLower.includes("freelance") || textLower.includes("salary") || textLower.includes("credited") || textLower.includes("received") || textLower.includes("earned") || textLower.includes("income") || textLower.includes("deposit")) {
       parsedType = "income";
     }
 
-    // Amount extraction
+    // Amount extraction (Robust for Indian Bank SMS)
+    // Matches: Rs. 100, INR 100, ₹100, 100 Rs, 100 INR, 100.50, debited by 100
     const amountRegex = /(?:rs\.?|inr|₹|\$)\s*(\d+(?:,\d+)*(?:\.\d+)?)|(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:rs|inr|rupees|dollars)/i;
     const amountMatch = Body.match(amountRegex);
     
     if (amountMatch) {
       parsedAmount = amountMatch[1] || amountMatch[2];
     } else {
-      // Look for any standalone numbers as a fallback for amount
-      const fallbackMatch = Body.match(/\b(\d+(?:\.\d{1,2})?)\b/);
-      if (fallbackMatch) parsedAmount = fallbackMatch[1];
+      // Look for debit/credit patterns: "debited by 500", "spent 500", "sent 500"
+      const actionMatch = textLower.match(/(?:debited|credited|spent|sent|paid|received)(?:\s+by|\s+for|\s+an amount of)?\s*(?:rs\.?|inr|₹|\$)?\s*(\d+(?:,\d+)*(?:\.\d+)?)/i);
+      if (actionMatch) {
+         parsedAmount = actionMatch[1];
+      } else {
+        // Ultimate fallback: Just grab the first number that looks like currency
+        const fallbackMatch = Body.match(/\b(\d+(?:,\d+)*(?:\.\d{1,2})?)\b/);
+        if (fallbackMatch) parsedAmount = fallbackMatch[1];
+      }
+    }
+
+    // Clean comma from amount if present
+    if (parsedAmount) {
+      parsedAmount = parsedAmount.replace(/,/g, '');
     }
 
     // Merchant extraction ("at Starbucks", "on MakeMyTrip")
@@ -104,11 +119,11 @@ export const twilioWebhook = async (req: Request, res: Response) => {
     const newTx = await prisma.transaction.create({
       data: {
         userId: user.id,
-        merchant: aiData.merchant || "WhatsApp",
+        merchant: aiData.merchant || (isWhatsApp ? "WhatsApp" : "SMS Tracker"),
         amount: parseFloat(aiData.amount),
         category: aiData.category || "Others",
         type: aiData.type || "expense",
-        source: "whatsapp",
+        source: isWhatsApp ? "whatsapp" : "sms",
         date: new Date(),
         description: Body,
       },

@@ -21,6 +21,20 @@ export const generateInsights = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: "Not enough data to generate insights." });
     }
 
+    // Calculate Mathematical Projections
+    let totalSpent = 0;
+    const firstTxDate = new Date(transactions[0].date);
+    const lastTxDate = new Date(transactions[transactions.length - 1].date);
+    let daysDiff = (lastTxDate.getTime() - firstTxDate.getTime()) / (1000 * 3600 * 24);
+    if (daysDiff < 1) daysDiff = 1; // Prevent infinity
+
+    for (const t of transactions) {
+      if (t.type === "expense") totalSpent += t.amount;
+    }
+
+    const dailyRunRate = totalSpent / daysDiff;
+    const yearlyPrediction = dailyRunRate * 365;
+
     // Summarize category totals
     const categoryTotals = transactions.reduce((acc: any, t) => {
       if (t.type === "expense") {
@@ -35,20 +49,22 @@ export const generateInsights = async (req: AuthRequest, res: Response) => {
 
     // AI Prompt
     const response = await openai.chat.completions.create({
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o",
       messages: [
         {
           role: "system",
-          content: `You are a fun, Gen-Z financial advisor. Analyze the user's spending data and assign them a "Money Personality" (e.g., Midnight Swiggy Warrior, Cafe Hopper, Impulse Shopper, Financial Monk). 
-          Also provide a 2 sentence insight on their spending habit.
-          Return ONLY valid JSON like: { "personality": "...", "insight": "..." }`
+          content: `You are a fun, cynical Gen-Z financial advisor. Analyze the user's spending data.
+1. Assign them a hilarious "Money Personality" (e.g., Midnight Swiggy Warrior, Cafe Hopper, Subscription Zombie, Budget Ninja).
+2. Roast them in 1 short, punchy sentence. No pleasantries.
+3. Give a data-driven behavioral insight (e.g., "You spend 42% of your money on food"). Do the math yourself based on the totals provided.
+Return ONLY valid JSON: { "personality": "...", "roast": "...", "behavior": "..." }`
         },
         { 
           role: "user", 
-          content: `My spending totals: ${summaryText}` 
+          content: `My spending totals over the last ${Math.ceil(daysDiff)} days: ${summaryText}. Total spent: ₹${totalSpent}.` 
         }
       ],
-      temperature: 0.7,
+      temperature: 0.8,
     });
 
     const aiResult = JSON.parse(response.choices[0].message?.content || "{}");
@@ -60,7 +76,10 @@ export const generateInsights = async (req: AuthRequest, res: Response) => {
         type: "personality",
         content: JSON.stringify({
           personality: aiResult.personality || "Undefined",
-          insight: aiResult.insight || "Keep tracking to learn your habits!",
+          roast: aiResult.roast,
+          behavior: aiResult.behavior,
+          yearlyPrediction,
+          totalSpent,
           categoryTotals,
         }),
       },
@@ -85,6 +104,64 @@ export const getInsights = async (req: AuthRequest, res: Response) => {
 
     res.json(latestInsight);
   } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// @desc    Generate an AI saving plan for a specific goal
+// @route   POST /api/insights/goal-plan
+// @access  Private
+export const generateGoalPlan = async (req: AuthRequest, res: Response) => {
+  try {
+    const { goalName, targetAmount, months } = req.body;
+
+    if (!goalName || !targetAmount || !months) {
+      return res.status(400).json({ error: "Please provide goalName, targetAmount, and months." });
+    }
+
+    const transactions = await prisma.transaction.findMany({
+      where: { userId: req.user.id, type: "expense" },
+      orderBy: { date: "desc" },
+      take: 100,
+    });
+
+    const categoryTotals = transactions.reduce((acc: any, t) => {
+      acc[t.category] = (acc[t.category] || 0) + t.amount;
+      return acc;
+    }, {});
+
+    const summaryText = Object.entries(categoryTotals)
+      .map(([cat, amount]) => `${cat}: ₹${amount}`)
+      .join(", ");
+
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `You are a strict but helpful Gen-Z financial planner. 
+          The user wants to save up for a specific goal.
+          Based on their recent category spending, give them exactly 3 actionable, specific steps to reach their goal.
+          Return ONLY valid JSON in this format: 
+          { 
+            "monthlyTarget": "Number, how much they need to save per month",
+            "steps": ["Step 1", "Step 2", "Step 3"] 
+          }`
+        },
+        { 
+          role: "user", 
+          content: `My Goal: Buy ${goalName} costing ₹${targetAmount} in ${months} months.
+          My recent spending: ${summaryText || "No data yet."}` 
+        }
+      ],
+      temperature: 0.7,
+    });
+
+    const aiResult = JSON.parse(response.choices[0].message?.content || "{}");
+    
+    res.json(aiResult);
+  } catch (error: any) {
+    console.error("Goal Plan error", error);
     res.status(500).json({ error: error.message });
   }
 };
