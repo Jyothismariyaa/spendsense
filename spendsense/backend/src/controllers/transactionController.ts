@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { AuthRequest } from "../middleware/auth";
 import prisma from "../config/db";
+import { broadcastEvent } from "./eventController";
 
 // @desc    Get all transactions for logged in user
 // @route   GET /api/transactions
@@ -41,6 +42,9 @@ export const addTransaction = async (req: AuthRequest, res: Response) => {
         date: date ? new Date(date) : new Date(),
       },
     });
+
+    // Broadcast event so Radar and local dashboards auto-update
+    broadcastEvent("new_transaction", transaction);
 
     res.status(201).json(transaction);
   } catch (error: any) {

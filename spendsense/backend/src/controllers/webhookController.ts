@@ -106,7 +106,8 @@ export const twilioWebhook = async (req: Request, res: Response) => {
       aiData = await parseTransactionText(Body);
       
       if (aiData.isTransaction === false || !aiData.amount) {
-        return res.status(200).send("<Response><Message>I'm your SpendSense AI. Just tell me what you spent (e.g. 'Spent 500 on Food') to log it!</Message></Response>");
+        const replyMsg = aiData.reply || "Sorry, I didn't catch an expense there. Give me something like 'Spent 500 on Food' to log it!";
+        return res.status(200).send(`<Response><Message>${replyMsg}</Message></Response>`);
       }
     } else {
        console.log("Locally parsed successfully, saved AI costs:", aiData);
